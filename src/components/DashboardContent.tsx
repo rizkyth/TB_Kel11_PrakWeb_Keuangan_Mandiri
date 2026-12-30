@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { apiFetch } from '@/lib/api';
+import { formatTanggal } from '@/lib/dates';
+import type { Insights } from '@/lib/insights';
 import { useAuth } from '@/components/AuthProvider';
 import ChartComponent from './ChartComponent';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -44,16 +46,24 @@ interface BudgetItem {
   category_color: string;
 }
 
+interface ApiCategoryRow {
+  category_name: string | null;
+  category_color: string | null;
+  category_icon: string | null;
+  total: number;
+}
+
 interface DashboardData {
   total_balance: number;
   total_income: number;
   total_expense: number;
   month_income: number;
   month_expense: number;
-  expense_by_category: CategoryData[];
+  expense_by_category: ApiCategoryRow[];
   monthly_comparison: MonthlyComparison[];
   recent_transactions: RecentTransaction[];
   budgets: BudgetItem[];
+  insights: Insights;
 }
 
 export default function DashboardContent() {
@@ -112,10 +122,16 @@ export default function DashboardContent() {
     return String(amount);
   };
 
-  const expenseCategories: CategoryData[] = data?.expense_by_category || [];
+  const expenseCategories: CategoryData[] = (data?.expense_by_category || []).map((item: ApiCategoryRow) => ({
+    name: item.category_name || 'Tanpa Kategori',
+    color: item.category_color || '#6B7280',
+    icon: item.category_icon || '📦',
+    total: Number(item.total || 0),
+  }));
   const monthlyData: MonthlyComparison[] = data?.monthly_comparison || [];
   const recentTransactions: RecentTransaction[] = data?.recent_transactions || [];
   const budgets: BudgetItem[] = data?.budgets || [];
+  const insights = data?.insights;
 
   const totalBalance = Number(data?.total_balance || 0);
   const monthIncome = Number(data?.month_income || 0);
@@ -246,7 +262,7 @@ export default function DashboardContent() {
                       <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
                         {tx.category_name || 'Tanpa Kategori'}
                       </div>
-                      <div className="text-xs text-gray-400">{tx.transaction_date}</div>
+                      <div className="text-xs text-gray-400">{formatTanggal(tx.transaction_date)}</div>
                     </div>
                     <div className={`text-sm font-semibold ${tx.type === 'income' ? 'text-emerald-600' : 'text-red-500'}`}>
                       {tx.type === 'income' ? '+' : '-'}{formatShort(Number(tx.amount))}
@@ -337,6 +353,133 @@ export default function DashboardContent() {
           </Card>
         </motion.div>
       </motion.div>
+
+      {/* Third row: Spending Insights */}
+      {insights && (
+        <motion.div
+          variants={containerVariants}
+          initial="hidden"
+          animate="show"
+        >
+          <motion.div variants={itemVariants}>
+            <Card className="border-0 shadow-sm">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                  🧮 Analisis Pengeluaran
+                </CardTitle>
+                <CardDescription>
+                  Rata-rata harian, perbandingan bulan lalu, dan forecast anggaran
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Stat tiles */}
+                  <div className="space-y-4">
+                    <div className="rounded-xl bg-gray-50 dark:bg-slate-800/50 p-4">
+                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                        Rata-rata Pengeluaran/Hari
+                      </div>
+                      <div className="text-xl font-bold text-gray-900 dark:text-white mt-1">
+                        {formatCurrency(Math.round(insights.avg_daily_expense))}
+                      </div>
+                      <div className="text-xs text-gray-400 mt-1">
+                        {insights.days_elapsed} hari berjalan / {insights.days_in_month} hari
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 dark:bg-slate-800/50 p-4">
+                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                        vs Bulan Lalu
+                      </div>
+                      {insights.expense_diff_percent === null ? (
+                        <>
+                          <div className="text-xl font-bold text-gray-900 dark:text-white mt-1">—</div>
+                          <div className="text-xs text-gray-400 mt-1">Belum ada data bulan lalu</div>
+                        </>
+                      ) : (
+                        <>
+                          <div className={`text-xl font-bold mt-1 ${insights.expense_diff_percent > 0 ? 'text-red-500' : 'text-emerald-500'}`}>
+                            {insights.expense_diff_percent > 0 ? '↑' : '↓'} {Math.abs(insights.expense_diff_percent).toFixed(0)}%
+                          </div>
+                          <div className="text-xs text-gray-400 mt-1">
+                            Bulan lalu {formatShort(insights.last_month_expense)}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Top 3 kategori */}
+                  <div className="rounded-xl bg-gray-50 dark:bg-slate-800/50 p-4">
+                    <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3">
+                      Top 3 Kategori
+                    </div>
+                    {insights.top_categories.length === 0 ? (
+                      <p className="text-sm text-gray-400">Belum ada data</p>
+                    ) : (
+                      insights.top_categories.map((c) => (
+                        <div key={c.name} className="mb-3 last:mb-0">
+                          <div className="flex justify-between text-sm mb-1">
+                            <span className="text-gray-700 dark:text-gray-300">{c.icon} {c.name}</span>
+                            <span className="text-gray-400 text-xs">{c.percent.toFixed(0)}%</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{ width: `${c.percent}%`, backgroundColor: c.color }}
+                            />
+                          </div>
+                          <div className="text-xs text-gray-400 mt-0.5">{formatCurrency(c.total)}</div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Forecast anggaran */}
+                  <div className="rounded-xl bg-gray-50 dark:bg-slate-800/50 p-4">
+                    <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3">
+                      Forecast Anggaran
+                    </div>
+                    {insights.budget_forecast.length === 0 ? (
+                      <p className="text-sm text-gray-400">
+                        Belum ada anggaran — buat di menu 💰 Anggaran
+                      </p>
+                    ) : (
+                      insights.budget_forecast.map((f) => {
+                        const statusText =
+                          f.status === 'over'
+                            ? 'Melebihi anggaran'
+                            : f.status === 'at_risk' && f.predicted_day
+                              ? `Diprediksi habis tanggal ${f.predicted_day}`
+                              : 'Pace aman';
+                        const dot =
+                          f.status === 'over'
+                            ? 'bg-red-500'
+                            : f.status === 'at_risk'
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500';
+                        return (
+                          <div key={f.category_name} className="mb-3 last:mb-0">
+                            <div className="flex items-center gap-2 text-sm">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                              <span className="text-gray-700 dark:text-gray-300 truncate">
+                                {f.category_icon} {f.category_name}
+                              </span>
+                              <span className="ml-auto text-xs text-gray-400 shrink-0">
+                                {formatShort(f.projected_monthly)} / {formatShort(f.limit)}
+                              </span>
+                            </div>
+                            <div className="text-xs text-gray-400 mt-0.5 ml-4">{statusText}</div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </motion.div>
+      )}
     </motion.div>
   );
 }

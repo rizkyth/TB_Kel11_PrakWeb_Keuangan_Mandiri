@@ -59,6 +59,24 @@ CREATE TABLE IF NOT EXISTS budgets (
     UNIQUE KEY unique_budget (user_id, category_id, month)
 );
 
+-- Recurring transactions (transaksi berulang: gaji, langganan, tagihan)
+CREATE TABLE IF NOT EXISTS recurring_transactions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    category_id INT,
+    amount DECIMAL(15,2) NOT NULL,
+    type ENUM('income', 'expense') NOT NULL DEFAULT 'expense',
+    payment_method ENUM('cash', 'transfer', 'card', 'ewallet', 'other') DEFAULT 'transfer',
+    notes VARCHAR(500) DEFAULT '',
+    frequency ENUM('monthly', 'yearly') NOT NULL DEFAULT 'monthly',
+    day_of_month INT NOT NULL DEFAULT 1 COMMENT '1-31; dibatasi akhir bulan (mis. 31 di Feb jadi 28)',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (category_id, user_id) REFERENCES categories(id, user_id) ON DELETE RESTRICT
+);
+
 -- ===== DEMO SEED =====
 -- Demo user (password: password123)
 -- BCrypt hash of "password123" cost 10
@@ -90,5 +108,10 @@ INSERT INTO budgets (user_id, category_id, limit_amount, month) VALUES
 (1, 3, 500000, DATE_FORMAT(CURDATE(), '%Y-%m')),
 (1, 4, 300000, DATE_FORMAT(CURDATE(), '%Y-%m')),
 (1, 5, 500000, DATE_FORMAT(CURDATE(), '%Y-%m'));
+
+-- Contoh transaksi berulang (hanya untuk user demo)
+INSERT INTO recurring_transactions (user_id, category_id, amount, type, payment_method, notes, frequency, day_of_month) VALUES
+(1, 1, 8500000, 'income', 'transfer', 'Gaji bulanan', 'monthly', 1),
+(1, 6, 120000, 'expense', 'ewallet', 'Langganan streaming', 'monthly', 15);
 
 SELECT 'Database finance_db siap digunakan.' AS status;

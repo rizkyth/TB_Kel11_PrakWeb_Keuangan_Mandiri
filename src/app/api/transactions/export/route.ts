@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getAuthUser, unauthorizedResponse } from '@/lib/auth';
+import { escapeCsvCell, escapeCsvNumber, toCsv } from '@/lib/csv';
 
 interface ExportRow {
   transaction_date: unknown;
@@ -9,38 +10,6 @@ interface ExportRow {
   amount: string | number;
   payment_method: string | null;
   notes: string | null;
-}
-
-/**
- * Escape satu sel CSV teks.
- * - Mengurutkan tanda kutip ganda menjadi "" (RFC 4180)
- * - Menetralkan formula injection: karakter = + - @ { } ! $ di awal (setelah whitespace/control chars)
- *   dengan menambahkan tab di depan agar tidak diinterpretasi spreadsheet
- *   sebagai formula saat dibuka Excel/LibreOffice.
- * Selalu dikembalikan terbungkus kutip ganda.
- */
-function escapeCsvCell(value: unknown): string {
-  let s = value == null ? '' : String(value);
-
-  // Netralisasi formula injection: cek karakter formula setelah trim whitespace/control chars
-  // Control chars: \t \n \r \v \f (ASCII < 32) + spasi
-  const trimmed = s.replace(/^[\s\u0000-\u001F]+/, '');
-  if (/^[=+\-@{}!$]/.test(trimmed)) {
-    s = `\t${s}`;
-  }
-
-  s = s.replace(/"/g, '""');
-  return `"${s}"`;
-}
-
-/**
- * Escape nilai numerik untuk CSV.
- * - Angka valid (finite) dikembalikan sebagai string tanpa kutip (valid per RFC 4180).
- * - NaN / Infinity / non-number di-escape sebagai teks biasa (dengan kutip).
- */
-function escapeCsvNumber(value: unknown): string {
-  const n = Number(value);
-  return Number.isFinite(n) ? String(n) : escapeCsvCell(value);
 }
 
 export async function GET(req: NextRequest) {
@@ -122,10 +91,9 @@ export async function GET(req: NextRequest) {
     ]);
 
     const allRows: string[][] = [headers.map((h) => escapeCsvCell(h)), ...rows];
-    const csvContent = allRows.map((row) => row.join(',')).join('\r\n');
 
     // BOM untuk kompatibilitas Excel
-    const csvWithBom = `\uFEFF${csvContent}`;
+    const csvWithBom = `\uFEFF${toCsv(allRows)}`;
 
     return new NextResponse(csvWithBom, {
       status: 200,

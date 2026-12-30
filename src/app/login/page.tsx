@@ -156,7 +156,7 @@ export default function LoginPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="text-sm font-medium">Password</Label>
-                <span className="text-xs text-emerald-600 cursor-pointer">Lupa password?</span>
+            {/* Lupa password span dihapus karena belum diimplementasikan */}
               </div>
               <Input
                 type="password"

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, querySingle, getPool } from '@/lib/db';
 import { getAuthUser, unauthorizedResponse } from '@/lib/auth';
+import { getLocalDateISO } from '@/lib/dates';
 import { ExecuteValues } from 'mysql2/promise';
 
 interface CategoryCheck {
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const date = transaction_date || new Date().toISOString().split('T')[0];
+    const date = transaction_date || getLocalDateISO();
 
     // INSERT mengembalikan ResultSetHeader, bukan baris — gunakan pool.execute langsung
     const [insertResult] = await getPool().execute(

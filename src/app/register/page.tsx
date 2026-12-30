@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { apiFetch } from '@/lib/api';
+import { isValidEmail } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +24,12 @@ export default function RegisterPage() {
     e.preventDefault();
     setError('');
     setSuccess('');
+
+    // Validasi format email sebelum mengirim ke server
+    if (!isValidEmail(email)) {
+      setError('Format email tidak valid (contoh: nama@domain.com)');
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError('Password tidak cocok');
@@ -172,8 +179,11 @@ export default function RegisterPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="email@example.com"
+                placeholder="nama@domain.com"
                 required
+                inputMode="email"
+                autoComplete="email"
+                spellCheck={false}
                 className="h-11 rounded-xl bg-white dark:bg-slate-900"
               />
             </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, querySingle } from '@/lib/db';
 import { getAuthUser, unauthorizedResponse } from '@/lib/auth';
+import { computeInsights } from '@/lib/insights';
 
 interface BalanceRow {
   total_income: number;
@@ -90,8 +91,27 @@ export async function GET(req: NextRequest) {
       [user.userId, user.userId, month]
     );
 
+    // Pengeluaran bulan lalu (untuk perbandingan insights)
+    const [insY, insM] = month.split('-').map(Number);
+    const prevDate = new Date(insY, insM - 2, 1);
+    const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    const lastMonthRow = await querySingle<MonthlyRow>(
+      `SELECT COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) as month_expense
+       FROM transactions
+       WHERE user_id = ? AND DATE_FORMAT(transaction_date, '%Y-%m') = ?`,
+      [user.userId, prevMonth]
+    );
+
     const totalBalance =
       Number(balance?.total_income || 0) - Number(balance?.total_expense || 0);
+
+    const insights = computeInsights({
+      month,
+      month_expense: Number(monthly?.month_expense || 0),
+      last_month_expense: Number(lastMonthRow?.month_expense || 0),
+      budgets,
+      expense_by_category: expenseByCategory,
+    });
 
     return NextResponse.json({
       data: {
@@ -104,6 +124,7 @@ export async function GET(req: NextRequest) {
         monthly_comparison: monthlyComparison.reverse(),
         recent_transactions: recentTransactions,
         budgets,
+        insights,
       },
     });
   } catch {

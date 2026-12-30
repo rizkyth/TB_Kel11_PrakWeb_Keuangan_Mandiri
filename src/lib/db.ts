@@ -12,6 +12,9 @@ export function getPool(): mysql.Pool {
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
+      // Kembalikan kolom DATE/DATETIME/TIMESTAMP sebagai string (bukan objek Date),
+      // agar tidak terjadi konversi zona waktu UTC yang menggeser tampilan tanggal.
+      dateStrings: true,
     });
   }
   return connectionPool;

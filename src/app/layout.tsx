@@ -22,6 +22,19 @@ export default function RootLayout({
         <TooltipProvider>
           <Providers>{children}</Providers>
         </TooltipProvider>
+        {/* Terapkan tema tersimpan (atau preferensi sistem) sebelum hidrasi React
+            agar tidak ada flash tema saat reload. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function () {
+              try {
+                var t = localStorage.getItem('theme');
+                var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (dark) document.documentElement.classList.add('dark');
+              } catch (e) {}
+            })();`,
+          }}
+        />
       </body>
     </html>
   );

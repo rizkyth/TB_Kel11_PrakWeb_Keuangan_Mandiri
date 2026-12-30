@@ -42,8 +42,8 @@ Buka `phpMyAdmin` (`http://localhost/phpmyadmin`) atau console MySQL, lalu jalan
 database/schema.sql
 ```
 
-Ini akan membuat database `finance_db` beserta 4 tabel:
-`users`, `categories`, `transactions`, `budgets`.
+Ini akan membuat database `finance_db` beserta 5 tabel:
+`users`, `categories`, `transactions`, `budgets`, `recurring_transactions`.
 
 > Skema sudah termasuk composite foreign key `(category_id, user_id) → categories(id, user_id)` untuk perlindungan data.
 
@@ -53,6 +53,15 @@ Jika Anda sudah punya `finance_db` lama tanpa composite FK, jalankan:
 ```bash
 mysql -u root --password="" finance_db < database/migrate_composite_fk.sql
 ```
+
+Jika Anda sudah punya `finance_db` lama dan ingin menambah fitur **transaksi berulang**, jalankan:
+
+```bash
+mysql -u root --password="" finance_db < database/migrate_recurring.sql
+```
+
+> Kedua migrasi di atas aman dijalankan berulang kali (idempotent) dan boleh dijalankan dalam urutan apa pun:
+> `migrate_composite_fk.sql` mengganti FK single-column di `transactions`/`budgets` menjadi FK komposit `(category_id, user_id)` (menambahkan unique key `(id, user_id)` di `categories` bila belum ada), sedangkan `migrate_recurring.sql` membuat tabel `recurring_transactions` beserta unique key/FK kompositnya.
 
 ### 4. Konfigurasi Environment
 File `.env.local` sudah dibuat. Sesuaikan dengan XAMPP Anda:
@@ -173,6 +182,12 @@ Semua endpoint butuh header `Authorization: Bearer <token>` (kecuali register & 
 ### Logout / Token Revocation
 - `POST /api/auth/logout` men-revoke token → hash SHA-256 disimpan di `data/token_blacklist.json`.
 - Persist antar restart server (single-instance). Untuk multi-instance, ganti dengan shared storage (Redis).
+
+### Validasi Registrasi
+- `name`, `email`, `password` wajib diisi; `name` & `email` di-trim.
+- `email` harus valid formatnya (`local@domain.tld`, maks. 150 karakter sesuai kolom DB) — input sembarang ditolak (400).
+- `password` minimal 6 karakter.
+- Validasi berjalan di dua sisi: client (pesan error instan) dan server (`src/lib/validation.ts`).
 
 ### Validasi Transaksi (PUT)
 - `type` wajib `'income'` atau `'expense'`

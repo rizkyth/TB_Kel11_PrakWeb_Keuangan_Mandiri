@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { getLocalDateISO } from '@/lib/dates';
 
 interface Category {
   id: number;
@@ -36,7 +37,7 @@ export default function AddTransactionForm() {
     type: 'expense' as 'income' | 'expense',
     category_id: '',
     payment_method: 'cash',
-    transaction_date: new Date().toISOString().split('T')[0],
+    transaction_date: getLocalDateISO(),
     notes: '',
   });
 

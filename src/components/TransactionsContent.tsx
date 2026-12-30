@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '@/lib/api';
+import { formatTanggal, getLocalDateISO } from '@/lib/dates';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -61,18 +62,8 @@ export default function TransactionsContent() {
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [searchNotes, setSearchNotes] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('search') || '';
-    }
-    return '';
-  });
-  const [showFilters, setShowFilters] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return !!new URLSearchParams(window.location.search).get('search');
-    }
-    return false;
-  });
+  const [searchNotes, setSearchNotes] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [form, setForm] = useState({
@@ -80,7 +71,7 @@ export default function TransactionsContent() {
     type: 'expense' as 'income' | 'expense',
     category_id: '',
     payment_method: 'cash',
-    transaction_date: new Date().toISOString().split('T')[0],
+    transaction_date: getLocalDateISO(),
     notes: '',
   });
 
@@ -149,6 +140,31 @@ export default function TransactionsContent() {
     }
   };
 
+  // Import CSV: baca file .csv dari user lalu kirim isinya ke /transactions/import
+  const handleImportCSV = async (file: File) => {
+    try {
+      const text = await file.text();
+      const res = await apiFetch('/transactions/import', {
+        method: 'POST',
+        body: JSON.stringify({ csv: text }),
+      });
+      const skipped = Number((res as { skipped?: number }).skipped || 0);
+      const errors: string[] = (res as { errors?: string[] }).errors || [];
+      let msg = res.message || 'Import selesai';
+      if (errors.length > 0) {
+        msg += `\n\nBaris yang dilewati:\n• ${errors.join('\n• ')}`;
+      }
+      if (skipped === 0 && Number(res.imported) > 0) {
+        alert(`${msg}\n\nGunakan tombol "Export CSV" sebagai template kolom.`);
+      } else {
+        alert(msg);
+      }
+      reloadTransactions();
+    } catch (err) {
+      alert(`Gagal mengimpor CSV: ${err instanceof Error ? err.message : 'terjadi kesalahan'}`);
+    }
+  };
+
   const openAddModal = () => {
     setEditingTx(null);
     setForm({
@@ -156,7 +172,7 @@ export default function TransactionsContent() {
       type: 'expense',
       category_id: '',
       payment_method: 'cash',
-      transaction_date: new Date().toISOString().split('T')[0],
+      transaction_date: getLocalDateISO(),
       notes: '',
     });
     setModalOpen(true);
@@ -258,6 +274,22 @@ export default function TransactionsContent() {
           <Button onClick={handleExportCSV} variant="outline" className="gap-2">
             📥 Export CSV
           </Button>
+          <label
+            className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-lg border border-input bg-transparent text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+            title="Import transaksi dari file CSV (format sama dengan Export CSV)"
+          >
+            📤 Import CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleImportCSV(file);
+                e.target.value = '';
+              }}
+            />
+          </label>
           <Button onClick={() => setShowFilters(!showFilters)} variant="outline">
             {showFilters ? 'Sembunyikan Filter' : 'Tampilkan Filter'}
           </Button>
@@ -390,7 +422,7 @@ export default function TransactionsContent() {
                       <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
                         {tx.category_name || 'Tanpa Kategori'}
                       </div>
-                      <div className="text-xs text-gray-400">{tx.transaction_date}</div>
+                      <div className="text-xs text-gray-400">{formatTanggal(tx.transaction_date)}</div>
                     </div>
                   </div>
                   <div className={`text-sm font-bold ${tx.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
@@ -439,7 +471,7 @@ export default function TransactionsContent() {
                 <TableBody>
                   {transactions.map((tx) => (
                     <TableRow key={tx.id}>
-                      <TableCell className="text-sm whitespace-nowrap">{tx.transaction_date}</TableCell>
+                      <TableCell className="text-sm whitespace-nowrap">{formatTanggal(tx.transaction_date)}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <div

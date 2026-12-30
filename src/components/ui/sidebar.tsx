@@ -13,6 +13,9 @@ const navItems = [
   { href: "/transactions", label: "Transaksi", icon: "📝" },
   { href: "/categories", label: "Kategori", icon: "🏷️" },
   { href: "/budgets", label: "Anggaran", icon: "💰" },
+  { href: "/report", label: "Laporan", icon: "🖨️" },
+  { href: "/recurring", label: "Berulang", icon: "🔄" },
+  { href: "/settings", label: "Pengaturan", icon: "⚙️" },
 ];
 
 interface SidebarProps {
@@ -28,7 +31,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
     : "?";
 
   return (
-    <aside className="hidden lg:flex fixed left-0 top-0 z-40 w-64 h-screen bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-700 flex-col transition-all duration-300">
+    <aside className="hidden lg:flex fixed left-0 top-0 z-40 w-64 h-screen bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-700 flex-col transition-all duration-300 no-print">
       {/* Logo */}
       <div className="flex items-center justify-between h-16 px-6 border-b border-gray-100 dark:border-slate-800">
         <Link href="/" className="flex items-center gap-2 text-xl font-bold text-emerald-600 dark:text-emerald-400">

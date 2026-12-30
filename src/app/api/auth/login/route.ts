@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { querySingle } from '@/lib/db';
 import { signToken } from '@/lib/auth';
+import { rateLimit, getClientIp } from '@/lib/rateLimit';
+
+// Proteksi brute-force: maks 10 percobaan / 15 menit per (IP + email)
+const LOGIN_LIMIT = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 interface UserRow {
   id: number;
@@ -16,6 +21,19 @@ export async function POST(req: NextRequest) {
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Email dan password wajib diisi' }, { status: 400 });
+    }
+
+    // Proteksi brute-force: batasi percobaan login per IP + email
+    const rl = rateLimit(
+      `login:${getClientIp(req)}:${email.trim().toLowerCase()}`,
+      LOGIN_LIMIT,
+      LOGIN_WINDOW_MS
+    );
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Terlalu banyak percobaan. Coba lagi dalam ${rl.retryAfterSec} detik.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+      );
     }
 
     const user = await querySingle<UserRow>(

@@ -134,6 +134,12 @@ export async function DELETE(
         [id, user.userId]
       );
 
+      // Lepaskan referensi dari aturan berulang (FK komposit = RESTRICT)
+      await connection.execute(
+        'UPDATE recurring_transactions SET category_id = NULL WHERE category_id = ? AND user_id = ?',
+        [id, user.userId]
+      );
+
       const [result] = await connection.execute(
         'DELETE FROM categories WHERE id = ? AND user_id = ?',
         [id, user.userId]

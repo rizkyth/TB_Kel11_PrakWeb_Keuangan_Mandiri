@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { query, querySingle } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
+import { resetRateLimits } from '@/lib/rateLimit';
 import { POST as register } from '@/app/api/auth/register/route';
 import { POST as login } from '@/app/api/auth/login/route';
 
@@ -21,6 +22,7 @@ function jsonRequest(url: string, body: unknown): NextRequest {
 describe('authentication routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetRateLimits();
     process.env.JWT_SECRET = 'finance-app-test-secret';
   });
 
@@ -70,6 +72,39 @@ describe('authentication routes', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: 'Email sudah terdaftar' });
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('AUTH-07 rejects registration with an invalid email format', async () => {
+    const response = await register(
+      jsonRequest('http://localhost/api/auth/register', {
+        name: 'Budi',
+        email: 'bukan-email',
+        password: 'password123',
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'Format email tidak valid (contoh: nama@domain.com)',
+    });
+    expect(querySingle).not.toHaveBeenCalled();
+  });
+
+  it('AUTH-08 rejects an email that is too long for the schema', async () => {
+    const longLocal = 'a'.repeat(140);
+    const response = await register(
+      jsonRequest('http://localhost/api/auth/register', {
+        name: 'Budi',
+        email: `${longLocal}@example.com`,
+        password: 'password123',
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'Format email tidak valid (contoh: nama@domain.com)',
+    });
+    expect(querySingle).not.toHaveBeenCalled();
   });
 
   it('AUTH-01 registers a user and creates eight default categories', async () => {
@@ -137,5 +172,38 @@ describe('authentication routes', () => {
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: 'Email atau password salah' });
+  });
+
+  it('RL-05 blocks login with 429 after the attempt limit is exceeded', async () => {
+    const bcrypt = await import('bcryptjs');
+    const passwordHash = await bcrypt.hash('password123', 4);
+    vi.mocked(querySingle).mockResolvedValue({
+      id: 7,
+      name: 'Demo',
+      email: 'brute@example.com',
+      password: passwordHash,
+    });
+
+    // 10 percobaan gagal masih diizinkan (muncul 401)
+    for (let i = 0; i < 10; i++) {
+      const res = await login(
+        jsonRequest('http://localhost/api/auth/login', {
+          email: 'brute@example.com',
+          password: 'salah',
+        })
+      );
+      expect(res.status).toBe(401);
+    }
+
+    // Percobaan ke-11 diblokir meski password benar
+    const blocked = await login(
+      jsonRequest('http://localhost/api/auth/login', {
+        email: 'brute@example.com',
+        password: 'password123',
+      })
+    );
+    expect(blocked.status).toBe(429);
+    const body = await blocked.json();
+    expect(body.error).toContain('Terlalu banyak percobaan');
   });
 });
